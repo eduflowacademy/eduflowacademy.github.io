@@ -832,7 +832,12 @@ function computeBreakdown(){
 }
 
 function levelFor(score){
-  return LEVELS.find(l => score >= l.min && score <= l.max) || LEVELS[LEVELS.length-1];
+  const found = LEVELS.find(l => score >= l.min && score <= l.max) || LEVELS[LEVELS.length-1];
+  // Junior test is capped at A2 max — B1/B2 require the full 100-question test.
+  const order = ['Pre-A1','A1','A2','B1','B2'];
+  const a2 = LEVELS.find(l => l.name === 'A2');
+  if(order.indexOf(found.name) > order.indexOf('A2') && a2) return a2;
+  return found;
 }
 
 function buildCorrectionHTML(){

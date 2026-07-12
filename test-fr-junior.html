@@ -657,7 +657,7 @@ function computeSkillScore(skillCode){
 }
 
 function determineLevel(globalPct){
-  if(globalPct >= 80) return 'B1';
+  // Junior test is capped at A2 max — B1+ requires the full 100-question test.
   if(globalPct >= 55) return 'A2';
   return 'A1';
 }
