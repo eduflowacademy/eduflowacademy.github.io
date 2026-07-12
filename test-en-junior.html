@@ -238,7 +238,7 @@
   }
 
   .nav-row{
-    display:flex; justify-content: space-between; align-items:center; gap: 12px;
+    display:flex; justify-content: flex-end; align-items:center; gap: 12px;
   }
 
   /* RESULT SCREEN */
@@ -553,12 +553,31 @@ let studentObjective = '';
   }catch(e){}
 })();
 
+const SUPABASE_URL = 'https://capbydzmhgllequsdhtp.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNhcGJ5ZHptaGdsbGVxdXNkaHRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM4ODY5NDEsImV4cCI6MjA5OTQ2Mjk0MX0.g53p79GmpEOCPf_wEYFsPW5-cFOQuJLAcGmtLNaxKw0';
+
 function pushToEduFlowArchive(record){
   try{
     var key = 'eduflow_archive';
     var list = JSON.parse(localStorage.getItem(key) || '[]');
     list.push(record);
     localStorage.setItem(key, JSON.stringify(list));
+  }catch(e){}
+  try{
+    fetch(SUPABASE_URL + '/rest/v1/results', {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal'
+      },
+      body: JSON.stringify({
+        name: record.name, age: record.age, objective: record.objective,
+        subject: record.subject, test_type: record.testType,
+        level: record.level, score_pct: record.scorePct, skills: record.skills
+      })
+    }).catch(function(){});
   }catch(e){}
 }
 let startedAt = null;
@@ -617,8 +636,16 @@ function renderStart(){
     answers = new Array(QUESTIONS.length).fill(null);
     listeningPlaysLeft = LISTENING_RECS.map(() => 2);
     startedAt = new Date();
+    window.onbeforeunload = function(){ return "The test is in progress. If you leave, your progress will be lost."; };
+    history.pushState({eduflowTest:true}, '', location.href);
+    window.addEventListener('popstate', blockBackNavigation);
     renderQuestion();
   });
+}
+
+function blockBackNavigation(){
+  history.pushState({eduflowTest:true}, '', location.href);
+  alert("Going back is not allowed during the test.");
 }
 
 function updateRoute(){
@@ -763,7 +790,6 @@ function renderQuestion(){
       <p class="question">${item.q}</p>
       <div class="options">${optsHtml}</div>
       <div class="nav-row">
-        <button class="btn secondary" id="backBtn" ${current===0 ? 'disabled':''}>Back</button>
         <button class="btn" id="nextBtn" ${answers[current]===null ? 'disabled':''}>${current === QUESTIONS.length-1 ? 'See my result' : 'Next'}</button>
       </div>
     </div>
@@ -774,9 +800,6 @@ function renderQuestion(){
       answers[current] = parseInt(btn.dataset.i, 10);
       renderQuestion();
     });
-  });
-  document.getElementById('backBtn').addEventListener('click', () => {
-    if (current > 0){ current--; renderQuestion(); }
   });
   document.getElementById('nextBtn').addEventListener('click', () => {
     if (answers[current] === null) return;
@@ -858,6 +881,8 @@ function buildCorrectionHTML(){
 }
 
 function renderResult(){
+  window.onbeforeunload = null;
+  window.removeEventListener('popstate', blockBackNavigation);
   routeWrap.style.display = 'none';
   counter.textContent = 'Complete';
   const score = computeScore();

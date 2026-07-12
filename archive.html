@@ -120,7 +120,8 @@
 
   <div class="card">
     <h2>Tableau de bord des resultats</h2>
-    <p class="lead">Historique de tous les tests passes sur cet appareil / ce navigateur. Les resultats sont enregistres automatiquement a la fin de chaque test.</p>
+    <p class="lead">Historique de tous les tests passes par tous les eleves, sur tous les appareils. Les resultats sont enregistres automatiquement a la fin de chaque test.</p>
+    <p class="lead no-print" id="syncStatus" style="margin-top:-12px;font-size:0.82rem;">🔄 Synchronisation en cours…</p>
     <div class="stat-grid" id="statGrid"></div>
   </div>
 
@@ -138,6 +139,7 @@
         <option value="Complet (100 questions)">Complet (100 questions)</option>
       </select>
       <div class="spacer"></div>
+      <button class="btn-ghost no-print" id="refreshBtn">🔄 Actualiser</button>
       <button class="btn-ghost no-print" id="printAllBtn">🖨️ Imprimer / Enregistrer la liste</button>
       <button class="btn-ghost" id="exportBtn">⬇ Exporter en CSV</button>
       <button class="btn-danger" id="clearBtn">🗑 Effacer l'historique</button>
@@ -173,12 +175,41 @@
 
 <script>
 const STAFF_CODE = 'STAFF-F6WSAR';
+const SUPABASE_URL = 'https://capbydzmhgllequsdhtp.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNhcGJ5ZHptaGdsbGVxdXNkaHRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM4ODY5NDEsImV4cCI6MjA5OTQ2Mjk0MX0.g53p79GmpEOCPf_wEYFsPW5-cFOQuJLAcGmtLNaxKw0';
+
+let remoteResults = null;
+let remoteLoadFailed = false;
+
+async function loadArchiveFromSupabase(){
+  const statusEl = document.getElementById('syncStatus');
+  if(statusEl) statusEl.textContent = '🔄 Synchronisation en cours…';
+  try{
+    const res = await fetch(SUPABASE_URL + '/rest/v1/results?select=*&order=created_at.desc', {
+      headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY }
+    });
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const rows = await res.json();
+    remoteResults = rows.map(r => ({
+      name: r.name, age: r.age, objective: r.objective, subject: r.subject,
+      testType: r.test_type, level: r.level, scorePct: r.score_pct, skills: r.skills,
+      date: r.created_at
+    }));
+    remoteLoadFailed = false;
+    if(statusEl) statusEl.textContent = '✅ Donnees partagees a jour (toutes les eleves, tous les appareils)';
+  }catch(e){
+    remoteResults = null;
+    remoteLoadFailed = true;
+    if(statusEl) statusEl.textContent = '⚠️ Impossible de charger les donnees partagees — affichage des donnees locales uniquement.';
+  }
+  render();
+}
 
 function showArchive(){
   document.getElementById('staffGate').style.display = 'none';
   document.getElementById('archiveContent').style.display = 'block';
 }
-if(sessionStorage.getItem('eduflow_staff_unlocked') === '1'){ showArchive(); }
+if(sessionStorage.getItem('eduflow_staff_unlocked') === '1'){ showArchive(); loadArchiveFromSupabase(); }
 
 function tryUnlockStaff(){
   const input = document.getElementById('staffCodeInput');
@@ -188,7 +219,7 @@ function tryUnlockStaff(){
     try{ sessionStorage.setItem('eduflow_staff_unlocked', '1'); }catch(e){}
     err.style.display = 'none';
     showArchive();
-    render();
+    loadArchiveFromSupabase();
   } else {
     err.style.display = 'block';
   }
@@ -208,6 +239,7 @@ let sortDir = -1;
 let currentRows = [];
 
 function loadArchive(){
+  if(remoteResults) return remoteResults;
   try{ return JSON.parse(localStorage.getItem('eduflow_archive') || '[]'); }catch(e){ return []; }
 }
 
@@ -286,6 +318,7 @@ document.querySelectorAll('th[data-key]').forEach(th=>{
 document.getElementById('searchBox').addEventListener('input', render);
 document.getElementById('subjectFilter').addEventListener('change', render);
 document.getElementById('typeFilter').addEventListener('change', render);
+document.getElementById('refreshBtn').addEventListener('click', loadArchiveFromSupabase);
 
 document.getElementById('printAllBtn').addEventListener('click', ()=>{
   document.body.classList.remove('printing-single');
@@ -350,9 +383,16 @@ document.getElementById('exportBtn').addEventListener('click', ()=>{
   URL.revokeObjectURL(url);
 });
 
-document.getElementById('clearBtn').addEventListener('click', ()=>{
-  if(confirm('Voulez-vous vraiment effacer tout l\'historique des resultats sur cet appareil ? Cette action est irreversible.')){
+document.getElementById('clearBtn').addEventListener('click', async ()=>{
+  if(confirm('Voulez-vous vraiment effacer TOUT l\'historique des resultats, pour TOUS les eleves et TOUS les appareils ? Cette action est irreversible.')){
     localStorage.removeItem('eduflow_archive');
+    try{
+      await fetch(SUPABASE_URL + '/rest/v1/results?id=gt.0', {
+        method: 'DELETE',
+        headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY }
+      });
+    }catch(e){}
+    remoteResults = [];
     render();
   }
 });
